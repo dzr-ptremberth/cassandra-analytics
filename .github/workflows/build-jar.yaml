@@ -55,7 +55,11 @@ jobs:
       - name: Collect jar
         run: |
           mkdir -p dist
-          cp cassandra-analytics-core/build/libs/cassandra-analytics-core_spark3_${SCALA_VERSION}-*.jar dist/
+          # Insert the short commit SHA: <name>-<version>-<sha>.jar
+          sha=$(git rev-parse --short=8 HEAD)
+          for f in cassandra-analytics-core/build/libs/cassandra-analytics-core_spark3_${SCALA_VERSION}-*.jar; do
+            cp "$f" "dist/$(basename "$f" .jar)-${sha}.jar"
+          done
           ls -lh dist
       - uses: actions/upload-artifact@v4
         with:
