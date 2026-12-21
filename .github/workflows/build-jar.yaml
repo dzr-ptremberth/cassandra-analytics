@@ -1,0 +1,70 @@
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+# Builds the bulk reader/writer jar (bridges bundled) for Spark jobs, e.g. Dataproc 2.3 (Spark 3.5, Scala 2.12).
+# Run it from the Actions tab on any branch, or push a tag `jar-*` to also create a GitHub release with the jar.
+name: Build jar
+
+on:
+  workflow_dispatch:
+    inputs:
+      scala:
+        description: Scala version
+        default: '2.12'
+        type: choice
+        options: ['2.12', '2.13']
+  push:
+    tags: ['jar-*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # gh release create
+    env:
+      SCALA_VERSION: ${{ inputs.scala || '2.12' }}
+      SPARK_VERSION: '3'
+      JDK_VERSION: '11'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 11
+      - uses: gradle/actions/setup-gradle@v4
+      # The jar needs neither the dtest jars nor the test sources.
+      - name: Build
+        run: ./gradlew --no-daemon --stacktrace :cassandra-analytics-core:jar -PartifactType=spark
+      - name: Collect jar
+        run: |
+          mkdir -p dist
+          cp cassandra-analytics-core/build/libs/cassandra-analytics-core_spark3_${SCALA_VERSION}-*.jar dist/
+          ls -lh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cassandra-analytics-spark3-scala${{ env.SCALA_VERSION }}
+          path: dist/*.jar
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/jar-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.jar --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
